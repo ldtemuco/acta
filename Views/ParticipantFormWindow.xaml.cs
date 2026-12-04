@@ -312,14 +312,16 @@ public partial class ParticipantFormWindow : Window
         Participant = new Participant
         {
             Name = NormalizeText(NameTextBox.Text),
+
             Role = NormalizeText(RoleTextBox.Text),
-            Run = RunTextBox.Text.Trim(),
+
+            Run = ValidationService.FormatRun(RunTextBox.Text),
+
             Phone = PhoneTextBox.Text.Trim()
         };
 
         DialogResult = true;
     }
-
 
 
     private bool ValidateForm()

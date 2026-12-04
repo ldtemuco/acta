@@ -3,12 +3,53 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"             
              MinWidth="500">
 
+    <UserControl.Resources>
+
+        <Style x:Key="ActTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+
+            <Setter Property="MinHeight" Value="90"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="BorderThickness" Value="3"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="MaxLength" Value="750"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+
+            <EventSetter Event="PreviewTextInput" Handler="ActTextBox_PreviewTextInput"/>
+
+            <EventSetter Event="PreviewKeyDown" Handler="ActTextBox_PreviewKeyDown"/>
+
+            <EventSetter Event="TextChanged" Handler="ActTextBox_TextChanged"/>
+
+        </Style>
+
+        <Style x:Key="ActFieldTitleStyle" TargetType="TextBlock">
+
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+
+        </Style>
+
+        <Style x:Key="CharacterCounterStyle" TargetType="TextBlock">
+
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#777777"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+
+        </Style>
+
+    </UserControl.Resources>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource {x:Static SystemColors.MenuBarBrushKey}}">
 
         <Grid Margin="24">
 
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -23,66 +64,108 @@
                        Text="Nueva Acta"
                        FontSize="24"
                        FontWeight="SemiBold"
-                       Margin="0,0,0,24"/>
+                       Margin="0,0,0,24"/>          
 
             <!-- Datos generales -->
-            <Grid Grid.Row="1"
-                  Margin="0,0,0,24">
+            <Grid Grid.Row="1" Margin="0,0,0,24">
 
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="16"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
+
+                <Grid.Resources>
+                    <Style x:Key="TimeInputStyle"
+               TargetType="TextBox"
+               BasedOn="{StaticResource {x:Type TextBox}}">
+
+                        <Setter Property="Width" Value="42"/>
+                        <Setter Property="Height" Value="32"/>
+                        <Setter Property="MaxLength" Value="2"/>
+                        <Setter Property="FontSize" Value="18"/>
+                        <Setter Property="BorderThickness" Value="3"/>
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+
+                        <EventSetter Event="PreviewTextInput"
+                         Handler="TimeTextBox_PreviewTextInput"/>
+
+                        <EventSetter Event="LostFocus"
+                         Handler="TimeTextBox_LostFocus"/>
+
+                    </Style>
+                </Grid.Resources>
 
                 <!-- Fecha -->
                 <StackPanel Grid.Column="0">
-                    <TextBlock Text="Fecha" Margin="0,0,0,6" FontSize="16"/>
-                    <DatePicker x:Name="MeetingDatePicker" 
-                                BorderThickness="3"
-                                Height="32" 
-                                FontSize="18"
-                                Style="{StaticResource DatePickerIconResizingStyle}"/>
+
+                    <TextBlock Text="Fecha"
+                   Margin="0,0,0,6"
+                   FontSize="16"/>
+
+                    <DatePicker x:Name="MeetingDatePicker"
+                    BorderThickness="3"
+                    Height="32"
+                    FontSize="18"
+                    Style="{StaticResource DatePickerIconResizingStyle}"/>
+
                 </StackPanel>
 
-                <!-- Hora -->                
+                <!-- Hora de inicio -->
                 <StackPanel Grid.Column="2">
-                    <TextBlock Text="Hora (Formato 24H)"
-                        Margin="0,0,0,6"
-                        FontSize="16"/>
+
+                    <TextBlock Text="Hora de inicio"
+                   Margin="0,0,0,6"
+                   FontSize="16"/>
+
                     <StackPanel Orientation="Horizontal">
-                        <!-- Horas -->
-                        <TextBox x:Name="MeetingHourTextBox"
-                            Width="42"
-                            Height="32"
-                            MaxLength="2"
-                            FontSize="18"
-                            BorderThickness="3"     
-                            VerticalContentAlignment="Center"
-                            HorizontalContentAlignment="Center"
-                            PreviewTextInput="TimeTextBox_PreviewTextInput"
-                            TextChanged="MeetingHourTextBox_TextChanged"
-                            LostFocus="TimeTextBox_LostFocus"/>
-                        
+
+                        <TextBox x:Name="StartHourTextBox"
+                     Style="{StaticResource TimeInputStyle}"
+                     TextChanged="HourTextBox_TextChanged"/>
+
                         <TextBlock Text=":"
-                            FontSize="20"
-                            FontWeight="SemiBold"
-                            VerticalAlignment="Top"
-                            LineHeight="1"
-                            Margin="6,0"/>
-                        <!-- Minutos -->
-                        <TextBox x:Name="MeetingMinuteTextBox"
-                            Width="42"
-                            Height="32"
-                            MaxLength="2"
-                            FontSize="18"
-                            BorderThickness="3"     
-                            VerticalContentAlignment="Center"
-                            HorizontalContentAlignment="Center"
-                            PreviewTextInput="TimeTextBox_PreviewTextInput"
-                            LostFocus="TimeTextBox_LostFocus"/>     
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Margin="6,0"/>
+
+                        <TextBox x:Name="StartMinuteTextBox"
+                     Style="{StaticResource TimeInputStyle}"/>
+
                     </StackPanel>
+
                 </StackPanel>
+
+                <!-- Hora de término -->
+                <StackPanel Grid.Column="4">
+
+                    <TextBlock Text="Hora de término"
+                   Margin="0,0,0,6"
+                   FontSize="16"/>
+
+                    <StackPanel Orientation="Horizontal">
+
+                        <TextBox x:Name="EndHourTextBox"
+                     Style="{StaticResource TimeInputStyle}"
+                     TextChanged="HourTextBox_TextChanged"/>
+
+                        <TextBlock Text=":"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Margin="6,0"/>
+
+                        <TextBox x:Name="EndMinuteTextBox"
+                     Style="{StaticResource TimeInputStyle}"/>
+
+                    </StackPanel>
+
+                </StackPanel>
+
             </Grid>
 
             <!-- Participantes -->
@@ -198,103 +281,94 @@
             </Grid>
 
             <!-- Motivos -->
-            <StackPanel Grid.Row="3"
-                        Margin="0,0,0,20">
+            <StackPanel Grid.Row="3" Margin="0,0,0,20">
 
-                <TextBlock Text="Motivos"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,8"/>
+                <DockPanel Margin="0,0,0,8">
 
-                <TextBox x:Name="MotivesTextBox"
-                         MinHeight="90"
-                         Padding="8"
-                         AcceptsReturn="True"
-                         BorderThickness="3"
-                         TextWrapping="Wrap"
-                         MaxLength="750"
-                         VerticalScrollBarVisibility="Auto"
-                         PreviewTextInput="ActTextBox_PreviewTextInput"
-                         PreviewKeyDown="ActTextBox_PreviewKeyDown"
-                         TextChanged="ActTextBox_TextChanged"/>
+                    <TextBlock Text="Motivos" Style="{StaticResource ActFieldTitleStyle}"/>
+
+                    <TextBlock Style="{StaticResource CharacterCounterStyle}" Text="{Binding Text.Length, ElementName=MotivesTextBox, StringFormat='{}{0} / 750'}"/>
+
+                </DockPanel>
+
+                <TextBox x:Name="MotivesTextBox" Style="{StaticResource ActTextBoxStyle}"/>
 
             </StackPanel>
 
             <!-- Acuerdos -->
-            <StackPanel Grid.Row="4"
-                        Margin="0,0,0,20">
+            <StackPanel Grid.Row="4" Margin="0,0,0,20">
 
-                <TextBlock Text="Acuerdos"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,8"/>
+                <DockPanel Margin="0,0,0,8">
 
-                <TextBox x:Name="AgreementsTextBox"
-                         MinHeight="90"
-                         Padding="8"
-                         AcceptsReturn="True"
-                         BorderThickness="3"
-                         TextWrapping="Wrap"
-                         MaxLength="750"
-                         VerticalScrollBarVisibility="Auto"
-                         PreviewTextInput="ActTextBox_PreviewTextInput"
-                         PreviewKeyDown="ActTextBox_PreviewKeyDown"
-                         TextChanged="ActTextBox_TextChanged"/>
+                    <TextBlock Text="Acuerdos" Style="{StaticResource ActFieldTitleStyle}"/>
+
+                    <TextBlock Style="{StaticResource CharacterCounterStyle}" Text="{Binding Text.Length, ElementName=AgreementsTextBox, StringFormat='{}{0} / 750'}"/>
+
+                </DockPanel>
+
+                <TextBox x:Name="AgreementsTextBox" Style="{StaticResource ActTextBoxStyle}"/>
 
             </StackPanel>
 
-            <!-- Compromisos + botones -->
-            <StackPanel Grid.Row="5">
+            <!-- Compromisos -->
+            <StackPanel Grid.Row="5" Margin="0,0,0,20">
 
-                <TextBlock Text="Compromisos"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,8"/>
+                <DockPanel Margin="0,0,0,8">
 
-                <TextBox x:Name="CommitmentsTextBox"
-                         MinHeight="90"
-                         Padding="8"
-                         AcceptsReturn="True"
-                         BorderThickness="3"
-                         TextWrapping="Wrap"
-                         MaxLength="750"
-                         VerticalScrollBarVisibility="Auto"
-                         PreviewTextInput="ActTextBox_PreviewTextInput"
-                         PreviewKeyDown="ActTextBox_PreviewKeyDown"
-                         TextChanged="ActTextBox_TextChanged"/>
+                    <TextBlock Text="Compromisos" Style="{StaticResource ActFieldTitleStyle}"/>
+                    <TextBlock Style="{StaticResource CharacterCounterStyle}" Text="{Binding Text.Length, ElementName=CommitmentsTextBox, StringFormat='{}{0} / 750'}"/>
 
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Right"
-                            Margin="0,20,0,0">
+                </DockPanel>
 
-                    <Button x:Name="ReuseButton"
-                        Content="Reutilizar acta"
-                        FontSize="16"
-                        FontWeight="Bold"
-                        Width="130"
-                        Height="34"
-                        Margin="0,0,10,0"
-                        Visibility="Collapsed"
-                        Click="ReuseButton_Click"/>
+                <TextBox x:Name="CommitmentsTextBox" Style="{StaticResource ActTextBoxStyle}"/>
 
-                    <Button x:Name="PreviewButton"
-                        Content="Vista previa"
-                        FontSize="16"
-                        FontWeight="Bold"
-                        Width="110"
-                        Height="34"
-                        Margin="0,0,10,0"
-                        Click="PreviewButton_Click"/>
+            </StackPanel>
 
-                    <Button x:Name="GenerateButton"
-                        Content="Generar acta"
-                        FontSize="16"
-                        FontWeight="Bold"
-                        Width="120"
-                        Height="34"
-                        Click="GenerateButton_Click"/>
+            <!-- Observaciones -->
+            <StackPanel Grid.Row="6" Margin="0,0,0,20">
 
-                </StackPanel>
+                <DockPanel Margin="0,0,0,8">
+
+                    <TextBlock Text="Observaciones" Style="{StaticResource ActFieldTitleStyle}"/>
+
+                    <TextBlock Style="{StaticResource CharacterCounterStyle}" Text="{Binding Text.Length, ElementName=ObservationsTextBox, StringFormat='{}{0} / 750'}"/>
+
+                </DockPanel>
+
+                <TextBox x:Name="ObservationsTextBox" Style="{StaticResource ActTextBoxStyle}"/>
+
+            </StackPanel>
+
+            <!-- Botones de acción -->
+            <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+
+                <Button x:Name="ReuseButton"
+                    Content="Reutilizar acta"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Width="130"
+                    Height="34"
+                    Margin="0,0,10,0"
+                    Visibility="Collapsed"
+                    Click="ReuseButton_Click"/>
+
+                <Button x:Name="PreviewButton"
+                    Content="Vista previa"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Width="110"
+                    Height="34"
+                    Margin="0,0,10,0"
+                    Click="PreviewButton_Click"/>
+
+                <Button x:Name="GenerateButton"
+                    Content="Generar acta"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Width="120"
+                    Height="34"
+                    Click="GenerateButton_Click"/>
+
             </StackPanel>
         </Grid>
     </ScrollViewer>

@@ -9,7 +9,7 @@ using PdfDocument =
 
 namespace ACTA.Services;
 
-public sealed class PdfDocumentServiceV1 :
+public sealed class PdfDocumentService :
     IDocumentService
 {
     private const int ParticipantRows = 10;

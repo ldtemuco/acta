@@ -5,7 +5,7 @@ namespace ACTA.Data;
 
 public sealed class Database
 {
-    private const string DatabaseFileName = "acta.db";
+    private const string DatabaseFileName = "acta-v2.db";
 
     public string DatabasePath { get; }
 

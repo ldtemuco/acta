@@ -15,21 +15,22 @@ namespace ACTA.Views;
 
 public partial class ActFormView : UserControl
 {
-    private const int MaxParticipants = 10;
+    private const int MaxTextLength = 750;
 
-    private static readonly Brush ValidBrush = new SolidColorBrush(Color.FromRgb(46, 125, 50));
+    private static readonly Brush ValidBrush =
+        new SolidColorBrush(Color.FromRgb(46, 125, 50));
 
-    private static readonly Brush InvalidBrush = new SolidColorBrush(Color.FromRgb(198, 40, 40));
+    private static readonly Brush InvalidBrush =
+        new SolidColorBrush(Color.FromRgb(198, 40, 40));
 
     private MeetingActRepository? _repository;
 
-    // private long? _currentMeetingActId;
-
     private long? _sourceMeetingActId;
 
-    private int _generatorVersion = 1;
-
     public ObservableCollection<Participant> Participants { get; } = [];
+
+  
+
     public ActFormView()
     {
         InitializeComponent();
@@ -42,10 +43,17 @@ public partial class ActFormView : UserControl
 
         DataObject.AddPastingHandler(CommitmentsTextBox, ActTextBox_Pasting);
 
-        DataObject.AddPastingHandler(MeetingHourTextBox, TimeTextBox_Pasting);
+        DataObject.AddPastingHandler(StartHourTextBox, TimeTextBox_Pasting);
 
-        DataObject.AddPastingHandler(MeetingMinuteTextBox,TimeTextBox_Pasting);
+        DataObject.AddPastingHandler(StartMinuteTextBox, TimeTextBox_Pasting);
+
+        DataObject.AddPastingHandler(EndHourTextBox, TimeTextBox_Pasting);
+
+        DataObject.AddPastingHandler(EndMinuteTextBox, TimeTextBox_Pasting);
+
+        DataObject.AddPastingHandler(ObservationsTextBox, ActTextBox_Pasting);
     }
+    
 
     public void Configure(Database database)
     {
@@ -55,8 +63,6 @@ public partial class ActFormView : UserControl
     public void NewAct()
     {
         _sourceMeetingActId = null;
-
-        _generatorVersion = 1;
 
         FormTitleTextBlock.Text = "Nueva Acta";
 
@@ -68,60 +74,51 @@ public partial class ActFormView : UserControl
 
         MeetingDatePicker.SelectedDate = DateTime.Today;
 
-        MeetingHourTextBox.Clear();
-        MeetingMinuteTextBox.Clear();
+        ClearMeetingTimes();
 
         Participants.Clear();
 
         MotivesTextBox.Clear();
         AgreementsTextBox.Clear();
         CommitmentsTextBox.Clear();
+        ObservationsTextBox.Clear();
 
         UpdateParticipantControls();
     }
 
     private MeetingAct CreateMeetingAct()
     {
-        if (!TryGetMeetingDateTime(
-            out DateTime dateTime))
+        if (!TryGetHeader(out Header header))
         {
             throw new InvalidOperationException(
-                "La fecha u hora del acta no es válida."
+                "La fecha u horario del acta no es válido."
             );
         }
 
         return new MeetingAct
         {
-            Header = new Header
-            {
-                DateTime = dateTime
-            },
+            Header = header,
 
             Participants =
             [
                 .. Participants.Select(
-                participant =>
-                    new Participant
-                    {
-                        Name = participant.Name,
-                        Role = participant.Role,
-                        Run = participant.Run,
-                        Phone = participant.Phone
-                    }
+                participant => new Participant
+                {
+                    Name = participant.Name,
+                    Role = participant.Role,
+                    Run = participant.Run,
+                    Phone = participant.Phone
+                }
             )
             ],
 
-            Motives =
-                MotivesTextBox.Text.Trim(),
+            Motives = MotivesTextBox.Text.Trim(),
 
-            Agreements =
-                AgreementsTextBox.Text.Trim(),
+            Agreements = AgreementsTextBox.Text.Trim(),
 
-            Commitments =
-                CommitmentsTextBox.Text.Trim(),
+            Commitments = CommitmentsTextBox.Text.Trim(),
 
-            GeneratorVersion =
-                _generatorVersion
+            Observations = ObservationsTextBox.Text.Trim()
         };
     }
 
@@ -175,18 +172,28 @@ public partial class ActFormView : UserControl
 
     private void SetFormEnabled(bool enabled)
     {
+
+        StartHourTextBox.IsEnabled = enabled;
+        StartMinuteTextBox.IsEnabled = enabled;
+
+        EndHourTextBox.IsEnabled = enabled;
+        EndMinuteTextBox.IsEnabled = enabled;
+
         MeetingDatePicker.IsEnabled = enabled;
 
-        MeetingHourTextBox.IsEnabled = enabled;
-        MeetingMinuteTextBox.IsEnabled = enabled;
+        StartHourTextBox.IsEnabled = enabled;
+        StartMinuteTextBox.IsEnabled = enabled;
+        EndHourTextBox.IsEnabled = enabled;
+        EndMinuteTextBox.IsEnabled = enabled;
 
-        AddParticipantButton.IsEnabled = enabled && Participants.Count < MaxParticipants;
+        AddParticipantButton.IsEnabled = enabled;
 
         ParticipantsItemsControl.IsEnabled = enabled;
 
         MotivesTextBox.IsReadOnly = !enabled;
         AgreementsTextBox.IsReadOnly = !enabled;
         CommitmentsTextBox.IsReadOnly = !enabled;
+        ObservationsTextBox.IsReadOnly = !enabled;
     }
 
     public async Task LoadForReuseAsync(long id)
@@ -215,19 +222,10 @@ public partial class ActFormView : UserControl
 
             _sourceMeetingActId = id;
 
-            // Mientras visualizamos el acta histórica,
-            // conservamos su versión de generador.
-            _generatorVersion =
-                meetingAct.GeneratorVersion;
 
-            MeetingDatePicker.SelectedDate =
-                meetingAct.Header.DateTime.Date;
+            MeetingDatePicker.SelectedDate = meetingAct.Header.Date.ToDateTime(TimeOnly.MinValue);
 
-            MeetingHourTextBox.Text =
-                meetingAct.Header.DateTime.ToString("HH");
-
-            MeetingMinuteTextBox.Text =
-                meetingAct.Header.DateTime.ToString("mm");
+            LoadMeetingTimes(meetingAct.Header);
 
             Participants.Clear();
 
@@ -245,30 +243,27 @@ public partial class ActFormView : UserControl
                 );
             }
 
-            MotivesTextBox.Text =
-                meetingAct.Motives;
+            MotivesTextBox.Text = meetingAct.Motives;
 
-            AgreementsTextBox.Text =
-                meetingAct.Agreements;
+            AgreementsTextBox.Text = meetingAct.Agreements;
 
-            CommitmentsTextBox.Text =
-                meetingAct.Commitments;
+            CommitmentsTextBox.Text = meetingAct.Commitments;
 
-            FormTitleTextBlock.Text =
-                $"Acta #{id}";
+            ObservationsTextBox.Text = meetingAct.Observations;
+
+            FormTitleTextBlock.Text = $"Acta #{id}";
 
             UpdateParticipantControls();
 
             SetFormEnabled(false);
 
-            ReuseButton.Visibility =
-                Visibility.Visible;
+            ReuseButton.Visibility = Visibility.Visible;
 
-            PreviewButton.Visibility =
-                Visibility.Visible;
+            PreviewButton.Visibility = Visibility.Visible;
 
-            GenerateButton.Visibility =
-                Visibility.Collapsed;
+            GenerateButton.Visibility = Visibility.Collapsed;
+
+
         }
         catch (Exception exception)
         {
@@ -307,21 +302,11 @@ public partial class ActFormView : UserControl
                 previewDirectory
             );
 
-            string pdfPath =
-                Path.Combine(
-                    previewDirectory,
-                    "preview.pdf"
-                );
+            string pdfPath = Path.Combine(previewDirectory, "preview.pdf");
 
-            IDocumentService pdfService =
-                PdfDocumentServiceResolver.Get(
-                    meetingAct.GeneratorVersion
-                );
+            IDocumentService pdfService = new PdfDocumentService();
 
-            pdfService.Create(
-                pdfPath,
-                meetingAct
-            );
+            pdfService.Create(pdfPath, meetingAct);
 
             MainWindow? mainWindow =
                 Window.GetWindow(this) as MainWindow;
@@ -343,55 +328,87 @@ public partial class ActFormView : UserControl
         }
     }
 
-    private bool TryGetMeetingDateTime(out DateTime dateTime)
+    private static bool TryGetTime(TextBox hourTextBox, TextBox minuteTextBox, out TimeOnly time)
     {
-        dateTime = default;
+        time = default;
 
-        if (MeetingDatePicker.SelectedDate is not DateTime date)
-        { 
-            return false; 
-        }
-
-        if (!int.TryParse(MeetingHourTextBox.Text, out int hour))
+        if (!int.TryParse(hourTextBox.Text, out int hour))
         {
             return false;
         }
 
-        if (!int.TryParse(MeetingMinuteTextBox.Text, out int minute))
+        if (!int.TryParse(minuteTextBox.Text, out int minute))
         {
             return false;
         }
 
         if (hour < 0 || hour > 23)
-        { 
-            return false; 
+        {
+            return false;
         }
 
         if (minute < 0 || minute > 59)
-        { 
-            return false; 
+        {
+            return false;
         }
 
-        dateTime = date.Date.AddHours(hour).AddMinutes(minute);
+        time = new TimeOnly(hour, minute);
 
         return true;
     }
 
-    private void AddParticipantButton_Click(object sender, RoutedEventArgs e)
+    private bool TryGetHeader(out Header header)
     {
-        if (Participants.Count >= MaxParticipants)
-        {
-            MessageBox.Show(
-                $"El acta permite un máximo de {MaxParticipants} participantes.",
-                "Límite de participantes",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information
-            );
+        header = new Header();
 
-            return;
+        if (MeetingDatePicker.SelectedDate is not DateTime date)
+        {
+            return false;
         }
 
-        ParticipantFormWindow dialog = new()
+        if (!TryGetTime(StartHourTextBox, StartMinuteTextBox, out TimeOnly startTime))
+        {
+            return false;
+        }
+
+        if (!TryGetTime(EndHourTextBox, EndMinuteTextBox, out TimeOnly endTime))
+        {
+            return false;
+        }
+
+        if (!ValidationService.IsValidTimeRange(startTime, endTime))
+        {
+            return false;
+        }
+
+        header.Date = DateOnly.FromDateTime(date);
+        header.StartTime = startTime;
+        header.EndTime = endTime;
+
+        return true;
+    }
+
+    private void ClearMeetingTimes()
+    {
+        StartHourTextBox.Clear();
+        StartMinuteTextBox.Clear();
+
+        EndHourTextBox.Clear();
+        EndMinuteTextBox.Clear();
+    }
+
+    private void LoadMeetingTimes(Header header)
+    {
+        StartHourTextBox.Text = header.StartTime.ToString("HH");
+        StartMinuteTextBox.Text = header.StartTime.ToString("mm");
+
+        EndHourTextBox.Text = header.EndTime.ToString("HH");
+        EndMinuteTextBox.Text = header.EndTime.ToString("mm");
+    }
+
+    private void AddParticipantButton_Click(object sender, RoutedEventArgs e)
+    {
+        ParticipantFormWindow dialog = new(Participants)
         {
             Owner = Window.GetWindow(this)
         };
@@ -400,9 +417,41 @@ public partial class ActFormView : UserControl
             dialog.Participant is not null)
         {
             Participants.Add(dialog.Participant);
+
             UpdateParticipantControls();
         }
     }
+
+    private void EditParticipantButton_Click(
+    object sender,
+    RoutedEventArgs e)
+    {
+        if (sender is not Button button ||
+            button.DataContext is not Participant participant)
+        {
+            return;
+        }
+
+        ParticipantFormWindow dialog =
+            new(Participants, participant)
+            {
+                Owner = Window.GetWindow(this)
+            };
+
+        if (dialog.ShowDialog() != true ||
+            dialog.Participant is null)
+        {
+            return;
+        }
+
+        int index = Participants.IndexOf(participant);
+
+        if (index >= 0)
+        {
+            Participants[index] = dialog.Participant;
+        }
+    }
+
 
     private void RemoveParticipantButton_Click(object sender, RoutedEventArgs e)
     {
@@ -417,37 +466,10 @@ public partial class ActFormView : UserControl
 
     private void UpdateParticipantControls()
     {
-        int count = Participants.Count;
-
-        ParticipantCountTextBlock.Text = $"({count}/{MaxParticipants})";
-
-        AddParticipantButton.IsEnabled = count < MaxParticipants;
+        ParticipantCountTextBlock.Text = $"({Participants.Count})";
     }
 
-    private void EditParticipantButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button ||
-            button.DataContext is not Participant participant)
-        {
-            return;
-        }
-
-        ParticipantFormWindow dialog = new(participant)
-        {
-            Owner = Window.GetWindow(this)
-        };
-
-        if (dialog.ShowDialog() != true ||
-            dialog.Participant is null)
-        {
-            return;
-        }
-
-        int index = Participants.IndexOf(participant);
-
-        if (index >= 0)
-            Participants[index] = dialog.Participant;
-    }
+    
      
 
 
@@ -481,9 +503,8 @@ public partial class ActFormView : UserControl
         if (sender is not TextBox textBox)
             return;
 
-        bool isValid =
-            !string.IsNullOrWhiteSpace(textBox.Text) &&
-            textBox.Text.Length <= 750 &&
+        bool isValid = !string.IsNullOrWhiteSpace(textBox.Text) &&
+            textBox.Text.Length <= MaxTextLength &&
             textBox.Text.All(IsValidActTextCharacter);
 
         if (string.IsNullOrWhiteSpace(textBox.Text))
@@ -513,7 +534,7 @@ public partial class ActFormView : UserControl
 
         bool validCharacters = text.All(IsValidActTextCharacter);
 
-        bool validLength = textBox.Text.Length - textBox.SelectionLength + text.Length <= 750;
+        bool validLength = textBox.Text.Length - textBox.SelectionLength + text.Length <= MaxTextLength;
 
         bool consecutiveSpaces = text.Contains("  ");
 
@@ -564,12 +585,33 @@ public partial class ActFormView : UserControl
         }
     }
 
-    private void MeetingHourTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void HourTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (MeetingHourTextBox.Text.Length == 2)
+        if (sender is not TextBox textBox)
         {
-            MeetingMinuteTextBox.Focus();
-            MeetingMinuteTextBox.SelectAll();
+            return;
+        }
+
+        if (textBox.Text.Length != 2 || !textBox.IsKeyboardFocused)
+        {
+            return;
+        }
+
+        TextBox? minuteTextBox = null;
+
+        if (textBox == StartHourTextBox)
+        {
+            minuteTextBox = StartMinuteTextBox;
+        }
+        else if (textBox == EndHourTextBox)
+        {
+            minuteTextBox = EndMinuteTextBox;
+        }
+
+        if (minuteTextBox is not null)
+        {
+            minuteTextBox.Focus();
+            minuteTextBox.SelectAll();
         }
     }
 
@@ -594,34 +636,24 @@ public partial class ActFormView : UserControl
             return;
         }
 
-        /*
-         * Ahora sí estamos creando una nueva acta.
-         * Utilizamos el generador actual.
-         */
-        _generatorVersion = 1;
-
         FormTitleTextBlock.Text =
             $"Nueva acta basada en #{sourceId}";
 
-        MeetingDatePicker.SelectedDate =
-            DateTime.Today;
+        _sourceMeetingActId = null;
 
-        MeetingHourTextBox.Clear();
-        MeetingMinuteTextBox.Clear();
+        MeetingDatePicker.SelectedDate = DateTime.Today;
+
+        ClearMeetingTimes();
 
         SetFormEnabled(true);
 
-        ReuseButton.Visibility =
-            Visibility.Collapsed;
+        ReuseButton.Visibility = Visibility.Collapsed;
+        PreviewButton.Visibility = Visibility.Visible;
+        GenerateButton.Visibility = Visibility.Visible;
 
-        PreviewButton.Visibility =
-            Visibility.Visible;
-
-        GenerateButton.Visibility =
-            Visibility.Visible;
-
-        MeetingHourTextBox.Focus();
+        StartHourTextBox.Focus();
     }
+
 
 
     private bool ValidateForm()
@@ -633,30 +665,31 @@ public partial class ActFormView : UserControl
             return false;
         }
 
-        if (!TryGetMeetingDateTime(out _))
+        if (!TryGetTime(StartHourTextBox, StartMinuteTextBox, out TimeOnly startTime))
         {
-            ShowValidationError("Ingrese una hora válida entre 00:00 y 23:59.", MeetingHourTextBox);
+            ShowValidationError("Ingrese una hora de inicio válida.", StartHourTextBox);
             return false;
         }
+
+        if (!TryGetTime(EndHourTextBox, EndMinuteTextBox, out TimeOnly endTime))
+        {
+            ShowValidationError("Ingrese una hora de término válida.", EndHourTextBox);
+            return false;
+        }
+
+        if (!ValidationService.IsValidTimeRange(startTime, endTime))
+        {
+            ShowValidationError("La hora de término debe ser posterior a la hora de inicio.", EndHourTextBox);
+            return false;
+        }
+              
 
         if (Participants.Count < 2)
         {
-            MessageBox.Show(
-                "Debe agregar al menos dos participantes.",
-                "Datos incompletos",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning
-            );
-
+            MessageBox.Show("Debe agregar al menos dos participantes.", "Datos incompletos", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
-
-        if (Participants.Count > MaxParticipants)
-        {
-            ShowValidationError( $"El acta no puede contener más de {MaxParticipants} participantes." );
-
-            return false;
-        }
+      
 
         foreach (Participant participant in Participants)
         {
@@ -683,6 +716,12 @@ public partial class ActFormView : UserControl
                 ShowValidationError($"El teléfono de {participant.Name} no es válido.");
                 return false;
             }
+
+            if (ValidationService.IsDuplicateRun(participant.Run, Participants, participant))
+            {
+                ShowValidationError($"El RUN de {participant.Name} está duplicado.");
+                return false;
+            }
         }       
 
         if (string.IsNullOrWhiteSpace(MotivesTextBox.Text))
@@ -702,6 +741,14 @@ public partial class ActFormView : UserControl
             ShowValidationError("Debe ingresar los compromisos de la reunión.", CommitmentsTextBox);
             return false;
         }
+
+        if (ObservationsTextBox.Text.Length > MaxTextLength || !ObservationsTextBox.Text.All(IsValidActTextCharacter))
+        {
+            ShowValidationError("El campo de observaciones contiene datos no válidos.", ObservationsTextBox);
+            return false;
+        }
+
+
 
         return true;
     }

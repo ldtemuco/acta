@@ -1,7 +1,7 @@
 ﻿using Microsoft.Data.Sqlite;
 using System.Globalization;
 using ACTA.Models;
-using ACTA.Utilities;
+using ACTA.Services;
 
 namespace ACTA.Data.Repositories;
 
@@ -14,9 +14,13 @@ public sealed class MeetingActRepository
         _database = database;
     }
 
+    // INSERTAR ACTA
+
     public async Task<long> InsertAsync(MeetingAct meetingAct)
     {
         ArgumentNullException.ThrowIfNull(meetingAct);
+
+        ValidateMeetingAct(meetingAct);
 
         await using SqliteConnection connection =
             _database.CreateConnection();
@@ -26,8 +30,18 @@ public sealed class MeetingActRepository
         using SqliteTransaction transaction =
             connection.BeginTransaction();
 
+        string originalCode = meetingAct.Code;
+
         try
         {
+            List<string> codes = await GetCodesAsync(
+                connection,
+                transaction
+            );
+
+            meetingAct.Code =
+                ActCodeGenerator.GenerateUnique(codes);
+
             long meetingActId = await InsertMeetingActAsync(
                 connection,
                 transaction,
@@ -43,11 +57,16 @@ public sealed class MeetingActRepository
 
             transaction.Commit();
 
+            meetingAct.CreatedAt = DateTime.UtcNow;
+            meetingAct.UpdatedAt = meetingAct.CreatedAt;
+
             return meetingActId;
         }
         catch
         {
             transaction.Rollback();
+            meetingAct.Code = originalCode;
+
             throw;
         }
     }
@@ -59,22 +78,26 @@ public sealed class MeetingActRepository
     {
         const string sql = """
             INSERT INTO meeting_acts (
+                code,
                 city,
                 meeting_date,
-                meeting_time,
+                start_time,
+                end_time,
                 motives,
                 agreements,
                 commitments,
-                generator_version
+                observations
             )
             VALUES (
+                $code,
                 $city,
                 $meetingDate,
-                $meetingTime,
+                $startTime,
+                $endTime,
                 $motives,
                 $agreements,
                 $commitments,
-                $generatorVersion
+                $observations
             );
 
             SELECT last_insert_rowid();
@@ -85,25 +108,32 @@ public sealed class MeetingActRepository
 
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.Parameters.AddWithValue("$city", meetingAct.Header.City);
-        command.Parameters.AddWithValue("$meetingDate", meetingAct.Header.DateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$meetingTime", meetingAct.Header.DateTime.ToString("HH:mm", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$motives", meetingAct.Motives);
-        command.Parameters.AddWithValue("$agreements", meetingAct.Agreements);
-        command.Parameters.AddWithValue("$commitments", meetingAct.Commitments);
-        command.Parameters.AddWithValue("$generatorVersion", meetingAct.GeneratorVersion);
+
+        command.Parameters.AddWithValue(
+            "$code", meetingAct.Code
+        );
+
+        AddMeetingActParameters(command, meetingAct);
 
         object? result = await command.ExecuteScalarAsync();
 
         if (result is null)
         {
-            throw new InvalidOperationException("No fue posible obtener el ID del acta.");
+            throw new InvalidOperationException(
+                "No fue posible obtener el ID del acta."
+            );
         }
 
         return Convert.ToInt64(result);
     }
 
-    private static async Task InsertParticipantsAsync(SqliteConnection connection, SqliteTransaction transaction, long meetingActId, IReadOnlyList<Participant> participants)
+    // INSERTAR PARTICIPANTES
+
+    private static async Task InsertParticipantsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long meetingActId,
+        IReadOnlyList<Participant> participants)
     {
         const string sql = """
             INSERT INTO act_participants (
@@ -128,99 +158,151 @@ public sealed class MeetingActRepository
         {
             Participant participant = participants[index];
 
-            await using SqliteCommand command = connection.CreateCommand();
+            await using SqliteCommand command =
+                connection.CreateCommand();
+
             command.Transaction = transaction;
             command.CommandText = sql;
-            command.Parameters.AddWithValue("$meetingActId", meetingActId);
-            command.Parameters.AddWithValue("$fullName", participant.Name);
-            command.Parameters.AddWithValue("$role", participant.Role);
-            command.Parameters.AddWithValue("$run",RunFormatter.Normalize(participant.Run));
-            command.Parameters.AddWithValue("$phone", participant.Phone);
-            command.Parameters.AddWithValue("$sortOrder", index);
+
+            command.Parameters.AddWithValue(
+                "$meetingActId", meetingActId
+            );
+
+            command.Parameters.AddWithValue(
+                "$fullName", participant.Name
+            );
+
+            command.Parameters.AddWithValue(
+                "$role", participant.Role
+            );
+
+            command.Parameters.AddWithValue(
+                "$run",
+                ValidationService.NormalizeRun(participant.Run)
+            );
+
+            command.Parameters.AddWithValue(
+                "$phone", participant.Phone
+            );
+
+            command.Parameters.AddWithValue(
+                "$sortOrder", index
+            );
+
             await command.ExecuteNonQueryAsync();
         }
     }
 
+    // RECUPERAR ACTA
+
     public async Task<MeetingAct?> GetByIdAsync(long id)
     {
-        await using SqliteConnection connection = _database.CreateConnection();
+        await using SqliteConnection connection =
+            _database.CreateConnection();
 
         await connection.OpenAsync();
 
-        MeetingAct? meetingAct = await GetMeetingActAsync(connection, id);
+        MeetingAct? meetingAct =
+            await GetMeetingActAsync(connection, id);
 
         if (meetingAct is null)
         {
             return null;
         }
 
-        meetingAct.Participants = await GetParticipantsAsync(connection, id);
+        meetingAct.Participants =
+            await GetParticipantsAsync(connection, id);
 
         return meetingAct;
     }
 
-    private static async Task<MeetingAct?> GetMeetingActAsync(SqliteConnection connection,long id)
+    private static async Task<MeetingAct?> GetMeetingActAsync(
+        SqliteConnection connection,
+        long id)
     {
         const string sql = """
-        SELECT
-            city,
-            meeting_date,
-            meeting_time,
-            motives,
-            agreements,
-            commitments,
-            generator_version
-        FROM meeting_acts
-        WHERE id = $id;
-        """;
+            SELECT
+                code,
+                meeting_date,
+                start_time,
+                end_time,
+                motives,
+                agreements,
+                commitments,
+                observations,
+                created_at,
+                updated_at
+            FROM meeting_acts
+            WHERE id = $id;
+            """;
 
-        await using SqliteCommand command = connection.CreateCommand();
+        await using SqliteCommand command =
+            connection.CreateCommand();
 
         command.CommandText = sql;
-
         command.Parameters.AddWithValue("$id", id);
 
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        await using SqliteDataReader reader =
+            await command.ExecuteReaderAsync();
 
         if (!await reader.ReadAsync())
         {
             return null;
         }
 
-        string dateText = reader.GetString(reader.GetOrdinal("meeting_date"));
-
-        string timeText = reader.GetString(reader.GetOrdinal("meeting_time"));
-
-        DateTime dateTime = DateTime.ParseExact($"{dateText} {timeText}", "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-
         return new MeetingAct
         {
-            Header = new Header{DateTime = dateTime},
-            Motives = reader.GetString(reader.GetOrdinal("motives")),
-            Agreements = reader.GetString(reader.GetOrdinal("agreements")),
-            Commitments = reader.GetString(reader.GetOrdinal("commitments")),
-            GeneratorVersion = reader.GetInt32(reader.GetOrdinal("generator_version"))
+            Code = GetString(reader, "code"),
+
+            Header = new Header
+            {
+                Date = ReadDate(reader, "meeting_date"),
+
+                StartTime = ReadTime(reader, "start_time"),
+
+                EndTime = ReadTime(reader, "end_time")
+            },
+
+            Motives = GetString(reader, "motives"),
+
+            Agreements = GetString(reader, "agreements"),
+
+            Commitments = GetString(reader, "commitments"),
+
+            Observations = GetString(reader, "observations"),
+
+            CreatedAt = ReadDateTime(reader, "created_at"),
+
+            UpdatedAt = ReadDateTime(reader, "updated_at")
         };
     }
 
-    private static async Task<List<Participant>> GetParticipantsAsync(SqliteConnection connection, long meetingActId)
+    // RECUPERAR PARTICIPANTES
+
+    private static async Task<List<Participant>>
+        GetParticipantsAsync(
+            SqliteConnection connection,
+            long meetingActId)
     {
         const string sql = """
-        SELECT
-            full_name,
-            role,
-            run,
-            phone
-        FROM act_participants
-        WHERE meeting_act_id = $meetingActId
-        ORDER BY sort_order ASC;
-        """;
+            SELECT
+                full_name,
+                role,
+                run,
+                phone
+            FROM act_participants
+            WHERE meeting_act_id = $meetingActId
+            ORDER BY sort_order ASC;
+            """;
 
-        await using SqliteCommand command = connection.CreateCommand();
+        await using SqliteCommand command =
+            connection.CreateCommand();
 
         command.CommandText = sql;
 
-        command.Parameters.AddWithValue("$meetingActId", meetingActId);
+        command.Parameters.AddWithValue(
+            "$meetingActId", meetingActId
+        );
 
         await using SqliteDataReader reader =
             await command.ExecuteReaderAsync();
@@ -229,101 +311,433 @@ public sealed class MeetingActRepository
 
         while (await reader.ReadAsync())
         {
-            participants.Add(
-                new Participant
-                {
-                    Name = reader.GetString(reader.GetOrdinal("full_name")),
-                    Role = reader.GetString(reader.GetOrdinal("role")),
-                    Run = RunFormatter.Format(reader.GetString(reader.GetOrdinal("run"))),
-                    Phone = reader.GetString(reader.GetOrdinal("phone"))
-                }
-            );
+            participants.Add(new Participant
+            {
+                Name = GetString(reader, "full_name"),
+
+                Role = GetString(reader, "role"),
+
+                Run = ValidationService.FormatRun(GetString(reader, "run")),
+
+                Phone = GetString(reader, "phone")
+            });
         }
 
         return participants;
     }
-     
 
-    public async Task<bool> DeleteAsync(long id)
+    // ACTUALIZAR ACTA
+
+    public async Task<bool> UpdateAsync(long id, MeetingAct meetingAct)
     {
-        await using SqliteConnection connection = _database.CreateConnection();
+        ArgumentNullException.ThrowIfNull(meetingAct);
+
+        ValidateMeetingAct(meetingAct);
+
+        await using SqliteConnection connection =
+            _database.CreateConnection();
 
         await connection.OpenAsync();
 
+        using SqliteTransaction transaction =
+            connection.BeginTransaction();
+
+        try
+        {
+            bool updated = await UpdateMeetingActAsync(
+                connection,
+                transaction,
+                id,
+                meetingAct
+            );
+
+            if (!updated)
+            {
+                transaction.Rollback();
+
+                return false;
+            }
+
+            await DeleteParticipantsAsync(
+                connection,
+                transaction,
+                id
+            );
+
+            await InsertParticipantsAsync(
+                connection,
+                transaction,
+                id,
+                meetingAct.Participants
+            );
+
+            transaction.Commit();
+
+            meetingAct.UpdatedAt = DateTime.UtcNow;
+
+            return true;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    private static async Task<bool> UpdateMeetingActAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long id,
+        MeetingAct meetingAct)
+    {
         const string sql = """
-        DELETE FROM meeting_acts
-        WHERE id = $id;
-        """;
+            UPDATE meeting_acts
+            SET
+                city = $city,
+                meeting_date = $meetingDate,
+                start_time = $startTime,
+                end_time = $endTime,
+                motives = $motives,
+                agreements = $agreements,
+                commitments = $commitments,
+                observations = $observations,
+                updated_at = strftime(
+                    '%Y-%m-%dT%H:%M:%fZ', 'now'
+                )
+            WHERE id = $id AND code = $code;
+            """;
 
-        await using SqliteCommand command = connection.CreateCommand();
+        await using SqliteCommand command =
+            connection.CreateCommand();
 
+        command.Transaction = transaction;
         command.CommandText = sql;
 
         command.Parameters.AddWithValue("$id", id);
 
-        int affectedRows = await command.ExecuteNonQueryAsync();
+        command.Parameters.AddWithValue(
+            "$code", meetingAct.Code
+        );
 
-        return affectedRows > 0;
+        AddMeetingActParameters(command, meetingAct);
+
+        return await command.ExecuteNonQueryAsync() > 0;
     }
 
-    public async Task<List<MeetingActSummary>> GetAllAsync()
+    // ELIMINAR PARTICIPANTES
+
+    private static async Task DeleteParticipantsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long meetingActId)
     {
-        await using SqliteConnection connection = _database.CreateConnection();
+        const string sql = """
+            DELETE FROM act_participants
+            WHERE meeting_act_id = $meetingActId;
+            """;
+
+        await using SqliteCommand command =
+            connection.CreateCommand();
+
+        command.Transaction = transaction;
+        command.CommandText = sql;
+
+        command.Parameters.AddWithValue(
+            "$meetingActId", meetingActId
+        );
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    // ELIMINAR ACTA
+
+    public async Task<bool> DeleteAsync(long id)
+    {
+        await using SqliteConnection connection =
+            _database.CreateConnection();
 
         await connection.OpenAsync();
 
         const string sql = """
-        SELECT
-            m.id,
-            m.meeting_date,
-            m.meeting_time,
-            m.motives,
-            COUNT(p.id) AS participant_count
-        FROM meeting_acts AS m
-        LEFT JOIN act_participants AS p
-            ON p.meeting_act_id = m.id
-        GROUP BY
-            m.id,
-            m.meeting_date,
-            m.meeting_time,
-            m.motives
-        ORDER BY
-            m.meeting_date DESC,
-            m.meeting_time DESC,
-            m.id DESC;
-        """;
+            DELETE FROM meeting_acts
+            WHERE id = $id;
+            """;
 
-        await using SqliteCommand command = connection.CreateCommand();
+        await using SqliteCommand command =
+            connection.CreateCommand();
+
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$id", id);
+
+        return await command.ExecuteNonQueryAsync() > 0;
+    }
+
+    // RECUPERAR HISTORIAL
+
+    public async Task<List<MeetingActSummary>> GetAllAsync()
+    {
+        await using SqliteConnection connection =
+            _database.CreateConnection();
+
+        await connection.OpenAsync();
+
+        const string sql = """
+            SELECT
+                m.id,
+                m.code,
+                m.meeting_date,
+                m.start_time,
+                m.end_time,
+                m.motives,
+                COUNT(p.id) AS participant_count
+            FROM meeting_acts AS m
+            LEFT JOIN act_participants AS p
+                ON p.meeting_act_id = m.id
+            GROUP BY m.id
+            ORDER BY
+                m.meeting_date DESC,
+                m.start_time DESC,
+                m.id DESC;
+            """;
+
+        await using SqliteCommand command =
+            connection.CreateCommand();
 
         command.CommandText = sql;
 
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        await using SqliteDataReader reader =
+            await command.ExecuteReaderAsync();
 
         List<MeetingActSummary> meetingActs = [];
 
         while (await reader.ReadAsync())
         {
-            string dateText = reader.GetString(reader.GetOrdinal("meeting_date"));
+            meetingActs.Add(new MeetingActSummary
+            {
+                Id = reader.GetInt64(
+                    reader.GetOrdinal("id")
+                ),
 
-            string timeText = reader.GetString(reader.GetOrdinal("meeting_time"));
+                Code = GetString(reader, "code"),
 
-            DateTime dateTime = DateTime.ParseExact(
-                $"{dateText} {timeText}",
-                "yyyy-MM-dd HH:mm",
-                CultureInfo.InvariantCulture
-            );
+                Date = ReadDate(reader, "meeting_date"),
 
-            meetingActs.Add(
-                new MeetingActSummary
-                {
-                    Id = reader.GetInt64(reader.GetOrdinal("id")),
-                    DateTime = dateTime,
-                    Motives = reader.GetString(reader.GetOrdinal("motives")),
-                    ParticipantCount = reader.GetInt32(reader.GetOrdinal("participant_count"))
-                }
-            );
+                StartTime = ReadTime(reader, "start_time"),
+
+                EndTime = ReadTime(reader, "end_time"),
+
+                Motives = GetString(reader, "motives"),
+
+                ParticipantCount = reader.GetInt32(
+                    reader.GetOrdinal("participant_count")
+                )
+            });
         }
 
         return meetingActs;
+    }
+
+    // RECUPERAR CÓDIGOS
+
+    public async Task<List<string>> GetCodesAsync()
+    {
+        await using SqliteConnection connection =
+            _database.CreateConnection();
+
+        await connection.OpenAsync();
+
+        return await GetCodesAsync(connection);
+    }
+
+    private static async Task<List<string>> GetCodesAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction = null)
+    {
+        const string sql = """
+            SELECT code
+            FROM meeting_acts;
+            """;
+
+        await using SqliteCommand command =
+            connection.CreateCommand();
+
+        command.Transaction = transaction;
+        command.CommandText = sql;
+
+        await using SqliteDataReader reader =
+            await command.ExecuteReaderAsync();
+
+        List<string> codes = [];
+
+        while (await reader.ReadAsync())
+        {
+            codes.Add(reader.GetString(0));
+        }
+
+        return codes;
+    }
+
+    // PARÁMETROS COMUNES
+
+    private static void AddMeetingActParameters(
+        SqliteCommand command,
+        MeetingAct meetingAct)
+    {
+        command.Parameters.AddWithValue(
+            "$city", meetingAct.Header.City
+        );
+
+        command.Parameters.AddWithValue(
+            "$meetingDate",
+            meetingAct.Header.Date.ToString(
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture
+            )
+        );
+
+        command.Parameters.AddWithValue(
+            "$startTime",
+            meetingAct.Header.StartTime.ToString(
+                "HH:mm",
+                CultureInfo.InvariantCulture
+            )
+        );
+
+        command.Parameters.AddWithValue(
+            "$endTime",
+            meetingAct.Header.EndTime.ToString(
+                "HH:mm",
+                CultureInfo.InvariantCulture
+            )
+        );
+
+        command.Parameters.AddWithValue(
+            "$motives", meetingAct.Motives
+        );
+
+        command.Parameters.AddWithValue(
+            "$agreements", meetingAct.Agreements
+        );
+
+        command.Parameters.AddWithValue(
+            "$commitments", meetingAct.Commitments
+        );
+
+        command.Parameters.AddWithValue(
+            "$observations", meetingAct.Observations
+        );
+    }
+
+    // LECTURA DE DATOS
+
+    private static string GetString(
+        SqliteDataReader reader,
+        string column)
+    {
+        return reader.GetString(reader.GetOrdinal(column));
+    }
+
+    private static DateOnly ReadDate(
+        SqliteDataReader reader,
+        string column)
+    {
+        return DateOnly.ParseExact(
+            GetString(reader, column),
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture
+        );
+    }
+
+    private static TimeOnly ReadTime(
+        SqliteDataReader reader,
+        string column)
+    {
+        return TimeOnly.ParseExact(
+            GetString(reader, column),
+            "HH:mm",
+            CultureInfo.InvariantCulture
+        );
+    }
+
+    private static DateTime ReadDateTime(
+        SqliteDataReader reader,
+        string column)
+    {
+        return DateTime.Parse(
+            GetString(reader, column),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind
+        );
+    }
+
+    // VALIDACIONES
+
+    private static void ValidateMeetingAct(
+        MeetingAct meetingAct)
+    {
+        TimeOnly startTime = new(
+            meetingAct.Header.StartTime.Hour,
+            meetingAct.Header.StartTime.Minute
+        );
+
+        TimeOnly endTime = new(
+            meetingAct.Header.EndTime.Hour,
+            meetingAct.Header.EndTime.Minute
+        );
+
+        if (!ValidationService.IsValidTimeRange(
+            startTime,
+            endTime))
+        {
+            throw new ArgumentException(
+                "La hora de término debe ser posterior " +
+                "a la hora de inicio."
+            );
+        }
+
+        ValidateTextLength(meetingAct.Motives, "Motivos");
+
+        ValidateTextLength(meetingAct.Agreements, "Acuerdos");
+
+        ValidateTextLength(meetingAct.Commitments, "Compromisos");
+
+        ValidateTextLength(meetingAct.Observations, "Observaciones");
+
+        HashSet<string> runs = [];
+
+        foreach (Participant participant in meetingAct.Participants)
+        {
+            if (!ValidationService.IsValidRun(participant.Run))
+            {
+                throw new ArgumentException(
+                    $"RUN inválido: {participant.Run}."
+                );
+            }
+
+            string run =
+                ValidationService.NormalizeRun(participant.Run);
+
+            if (!runs.Add(run))
+            {
+                throw new ArgumentException(
+                    $"RUN duplicado: {participant.Run}."
+                );
+            }
+        }
+    }
+
+    private static void ValidateTextLength(
+        string value,
+        string fieldName)
+    {
+        const int maximumLength = 750;
+
+        if (value.Length > maximumLength)
+        {
+            throw new ArgumentException(
+                $"El campo {fieldName} supera los " +
+                $"{maximumLength} caracteres permitidos."
+            );
+        }
     }
 }

@@ -14,7 +14,7 @@ using MicrosoftWordDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
 
 namespace ACTA.Services;
 
-public class DocumentServiceV1 : IDocumentService
+public class DocumentService : IDocumentService
 {
     public void Create(string filePath, MeetingAct meetingAct)
     {

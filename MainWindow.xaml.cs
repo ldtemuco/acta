@@ -56,9 +56,7 @@ public partial class MainWindow : Window
         await ActForm.LoadForReuseAsync(id);
     }
 
-    private void ExportButton_Click(
-    object sender,
-    RoutedEventArgs e)
+    private void ExportButton_Click(object sender, RoutedEventArgs e)
     {
         if (_previewMeetingAct is null)
         {
@@ -79,8 +77,7 @@ public partial class MainWindow : Window
 
             DefaultExt = ".pdf",
 
-            FileName =
-                $"ACTA_{_previewMeetingAct.Header.DateTime:dd-MM-yyyy}"
+            FileName = $"ACTA_{_previewMeetingAct.Code}_{_previewMeetingAct.Header.Date:dd-MM-yyyy}"
         };
 
         if (dialog.ShowDialog(this) != true)
@@ -197,18 +194,14 @@ public partial class MainWindow : Window
         );
     }
 
-    private void ExportDocx(
-    string destinationPath)
+    private void ExportDocx(string destinationPath)
     {
         if (_previewMeetingAct is null)
         {
             return;
         }
 
-        IDocumentService documentService =
-            DocumentServiceResolver.Get(
-                _previewMeetingAct.GeneratorVersion
-            );
+        IDocumentService documentService = new DocumentService();
 
         documentService.Create(
             destinationPath,
@@ -216,9 +209,7 @@ public partial class MainWindow : Window
         );
     }
 
-    private void BackToFormButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private void BackToFormButton_Click(object sender, RoutedEventArgs e)
     {
         ShowForm();
     }

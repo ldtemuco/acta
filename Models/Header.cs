@@ -1,16 +1,15 @@
-﻿using ACTA.Document;
-
-public class Header
+﻿public class Header
 {
     public string City => "Temuco";
 
-    public DateTime DateTime { get; set; }
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    public TimeOnly StartTime { get; set; }
+
+    public TimeOnly EndTime { get; set; }
 
     public override string ToString()
     {
-        return
-            $"{City} – " +
-            $"{DocumentHelpers.FormatDate(DateTime)} – " +
-            $"{DocumentHelpers.FormatTime(DateTime)}";
+        return $"{City} – {Date:dd/MM/yyyy}";
     }
 }

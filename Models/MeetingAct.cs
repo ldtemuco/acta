@@ -2,6 +2,8 @@
 
 public class MeetingAct
 {
+    public string Code { get; set; } = string.Empty;
+
     public Header Header { get; set; } = new();
 
     public List<Participant> Participants { get; set; } = [];
@@ -12,5 +14,10 @@ public class MeetingAct
 
     public string Commitments { get; set; } = string.Empty;
 
-    public int GeneratorVersion { get; set; }
+    public string Observations { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+    public DateTime? UpdatedAt { get; set; }
+
 }

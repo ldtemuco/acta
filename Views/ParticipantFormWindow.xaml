@@ -3,8 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Icon="/Resources/Icons/Acta-Icon.ico"
         Title="Agregar participante"
-        Width="420"
-        Height="420"
+        Width="420"        
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
@@ -16,7 +15,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -82,6 +81,13 @@
                 PreviewTextInput="RunTextBox_PreviewTextInput"
                 TextChanged="RunTextBox_TextChanged"
                 LostFocus="RunTextBox_LostFocus"/>
+
+            <TextBlock x:Name="RunValidationTextBlock"
+               Foreground="#C62828"
+               FontSize="12"
+               TextWrapping="Wrap"
+               Margin="0,5,0,0"
+               Visibility="Collapsed"/>
 
         </StackPanel>
 
