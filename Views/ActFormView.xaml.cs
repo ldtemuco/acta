@@ -25,11 +25,22 @@ public partial class ActFormView : UserControl
 
     private MeetingActRepository? _repository;
 
-    private long? _sourceMeetingActId;
-
     public ObservableCollection<Participant> Participants { get; } = [];
 
-  
+    private FormMode _mode = FormMode.New;
+
+    private long? _currentMeetingActId;
+
+    private string _currentActCode = string.Empty;
+
+    private enum FormMode
+    {
+        New,
+        ReadOnly,
+        Edit
+    }
+
+
 
     public ActFormView()
     {
@@ -62,15 +73,8 @@ public partial class ActFormView : UserControl
 
     public void NewAct()
     {
-        _sourceMeetingActId = null;
-
-        FormTitleTextBlock.Text = "Nueva Acta";
-
-        ReuseButton.Visibility = Visibility.Collapsed;
-        PreviewButton.Visibility = Visibility.Visible;
-        GenerateButton.Visibility = Visibility.Visible;
-
-        SetFormEnabled(true);
+        _currentMeetingActId = null;
+        _currentActCode = string.Empty;
 
         MeetingDatePicker.SelectedDate = DateTime.Today;
 
@@ -84,6 +88,59 @@ public partial class ActFormView : UserControl
         ObservationsTextBox.Clear();
 
         UpdateParticipantControls();
+
+        SetFormMode(FormMode.New);
+    }
+
+
+    private void SetFormMode(FormMode mode)
+    {
+        _mode = mode;
+
+        bool isNew = mode == FormMode.New;
+        bool isReadOnly = mode == FormMode.ReadOnly;
+        bool isEditing = mode == FormMode.Edit;
+
+        SetFormEnabled(!isReadOnly);
+
+        EditActButton.Visibility = isReadOnly
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        ReuseButton.Visibility = isReadOnly
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        CancelEditButton.Visibility = isEditing
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        GenerateButton.Visibility = isReadOnly
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+
+        GenerateButton.Content = isEditing
+            ? "Guardar cambios"
+            : "Generar acta";
+
+        GenerateButton.Width = isEditing ? 150 : 120;
+
+        PreviewButton.Visibility = Visibility.Visible;
+
+        if (isNew)
+        {
+            FormTitleTextBlock.Text = "Nueva Acta";
+        }
+        else if (isReadOnly)
+        {
+            FormTitleTextBlock.Text =
+                $"Acta #{_currentActCode}";
+        }
+        else if (isEditing)
+        {
+            FormTitleTextBlock.Text =
+                $"Editando acta #{_currentActCode}";
+        }
     }
 
     private MeetingAct CreateMeetingAct()
@@ -97,6 +154,8 @@ public partial class ActFormView : UserControl
 
         return new MeetingAct
         {
+            Code = _currentActCode,
+
             Header = header,
 
             Participants =
@@ -124,6 +183,11 @@ public partial class ActFormView : UserControl
 
     private async void GenerateButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_mode == FormMode.ReadOnly)
+        {
+            return;
+        }
+
         if (!ValidateForm())
         {
             return;
@@ -141,34 +205,102 @@ public partial class ActFormView : UserControl
             return;
         }
 
+        GenerateButton.IsEnabled = false;
+
         try
         {
             MeetingAct meetingAct = CreateMeetingAct();
 
-            long id =
-                await _repository.InsertAsync(
-                    meetingAct
-                );
+            long id;
 
-            MessageBox.Show(
-                $"Acta #{id} generada correctamente.",
-                "ACTA",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information
-            );
+            if (_mode == FormMode.Edit)
+            {
+                id = await UpdateMeetingActAsync(meetingAct);
+            }
+            else
+            {
+                id = await InsertMeetingActAsync(meetingAct);
+            }
 
-            await LoadForReuseAsync(id);
+            await LoadMeetingActAsync(id);
         }
         catch (Exception exception)
         {
             MessageBox.Show(
-                $"No fue posible generar el acta.\n\n{exception.Message}",
+                $"No fue posible guardar el acta.\n\n{exception.Message}",
                 "ACTA",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error
             );
         }
+        finally
+        {
+            GenerateButton.IsEnabled = true;
+        }
     }
+
+    private async Task<long> InsertMeetingActAsync(MeetingAct meetingAct)
+    {
+        if (_repository is null)
+        {
+            throw new InvalidOperationException("La base de datos no está disponible.");
+        }
+
+        long id = await _repository.InsertAsync(meetingAct);
+
+        _currentMeetingActId = id;
+        _currentActCode = meetingAct.Code;
+
+        SetFormMode(FormMode.ReadOnly);
+
+        MessageBox.Show(
+            $"Acta #{meetingAct.Code} generada correctamente.",
+            "ACTA",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information
+        );
+
+        return id;
+    }
+
+    private async Task<long> UpdateMeetingActAsync( MeetingAct meetingAct)
+    {
+        if (_repository is null)
+        {
+            throw new InvalidOperationException(
+                "La base de datos no está disponible."
+            );
+        }
+
+        if (_currentMeetingActId is not long id)
+        {
+            throw new InvalidOperationException(
+                "No se ha seleccionado un acta."
+            );
+        }
+
+        bool updated =
+            await _repository.UpdateAsync(id, meetingAct);
+
+        if (!updated)
+        {
+            throw new InvalidOperationException(
+                "No fue posible actualizar el acta seleccionada."
+            );
+        }
+
+        SetFormMode(FormMode.ReadOnly);
+
+        MessageBox.Show(
+            $"Acta #{meetingAct.Code} actualizada correctamente.",
+            "ACTA",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information
+        );
+
+        return id;
+    }
+
 
     private void SetFormEnabled(bool enabled)
     {
@@ -196,7 +328,7 @@ public partial class ActFormView : UserControl
         ObservationsTextBox.IsReadOnly = !enabled;
     }
 
-    public async Task LoadForReuseAsync(long id)
+    public async Task LoadMeetingActAsync(long id)
     {
         if (_repository is null)
         {
@@ -211,7 +343,7 @@ public partial class ActFormView : UserControl
             if (meetingAct is null)
             {
                 MessageBox.Show(
-                    $"No se encontró el acta #{id}.",
+                    "No se encontró el acta seleccionada.",
                     "ACTA",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information
@@ -220,27 +352,21 @@ public partial class ActFormView : UserControl
                 return;
             }
 
-            _sourceMeetingActId = id;
+            _currentMeetingActId = id;
+            _currentActCode = meetingAct.Code;
 
-
-            MeetingDatePicker.SelectedDate = meetingAct.Header.Date.ToDateTime(TimeOnly.MinValue);
+            MeetingDatePicker.SelectedDate =
+                meetingAct.Header.Date.ToDateTime(
+                    TimeOnly.MinValue
+                );
 
             LoadMeetingTimes(meetingAct.Header);
 
             Participants.Clear();
 
-            foreach (Participant participant
-                     in meetingAct.Participants)
+            foreach (Participant participant in meetingAct.Participants)
             {
-                Participants.Add(
-                    new Participant
-                    {
-                        Name = participant.Name,
-                        Role = participant.Role,
-                        Run = participant.Run,
-                        Phone = participant.Phone
-                    }
-                );
+                Participants.Add(participant);
             }
 
             MotivesTextBox.Text = meetingAct.Motives;
@@ -251,19 +377,9 @@ public partial class ActFormView : UserControl
 
             ObservationsTextBox.Text = meetingAct.Observations;
 
-            FormTitleTextBlock.Text = $"Acta #{id}";
-
             UpdateParticipantControls();
 
-            SetFormEnabled(false);
-
-            ReuseButton.Visibility = Visibility.Visible;
-
-            PreviewButton.Visibility = Visibility.Visible;
-
-            GenerateButton.Visibility = Visibility.Collapsed;
-
-
+            SetFormMode(FormMode.ReadOnly);
         }
         catch (Exception exception)
         {
@@ -274,6 +390,38 @@ public partial class ActFormView : UserControl
                 MessageBoxImage.Error
             );
         }
+    }
+
+    private void EditActButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentMeetingActId is null)
+        {
+            return;
+        }
+
+        SetFormMode(FormMode.Edit);
+    }
+
+    private async void CancelEditButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentMeetingActId is not long id)
+        {
+            return;
+        }
+
+        MessageBoxResult result = MessageBox.Show(
+            "¿Desea descartar los cambios realizados?",
+            "Cancelar edición",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question
+        );
+
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        await LoadMeetingActAsync(id);
     }
 
     private void PreviewButton_Click(object sender, RoutedEventArgs e)
@@ -311,7 +459,7 @@ public partial class ActFormView : UserControl
             MainWindow? mainWindow =
                 Window.GetWindow(this) as MainWindow;
 
-            mainWindow?.ShowPreview(pdfPath, meetingAct);
+            mainWindow?.ShowPreview(pdfPath, meetingAct, _mode == FormMode.ReadOnly);
         }
         catch (Exception exception)
         {
@@ -631,25 +779,24 @@ public partial class ActFormView : UserControl
 
     private void ReuseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_sourceMeetingActId is not long sourceId)
+        if (_currentMeetingActId is null)
         {
             return;
         }
 
-        FormTitleTextBlock.Text =
-            $"Nueva acta basada en #{sourceId}";
+        string sourceCode = _currentActCode;
 
-        _sourceMeetingActId = null;
+        _currentMeetingActId = null;
+        _currentActCode = string.Empty;
 
         MeetingDatePicker.SelectedDate = DateTime.Today;
 
         ClearMeetingTimes();
 
-        SetFormEnabled(true);
+        SetFormMode(FormMode.New);
 
-        ReuseButton.Visibility = Visibility.Collapsed;
-        PreviewButton.Visibility = Visibility.Visible;
-        GenerateButton.Visibility = Visibility.Visible;
+        FormTitleTextBlock.Text =
+            $"Nueva acta basada en #{sourceCode}";
 
         StartHourTextBox.Focus();
     }

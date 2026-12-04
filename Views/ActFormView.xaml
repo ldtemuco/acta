@@ -342,6 +342,27 @@
             <!-- Botones de acción -->
             <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
 
+                <Button x:Name="EditActButton"
+                    Content="Editar acta"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Width="120"
+                    Height="34"
+                    Margin="0,0,10,0"
+                    Visibility="Collapsed"
+                    Click="EditActButton_Click"/>
+
+                <Button x:Name="CancelEditButton"
+                    Content="Cancelar edición"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Width="150"
+                    Height="34"
+                    Margin="0,0,10,0"
+                    Visibility="Collapsed"
+                    Click="CancelEditButton_Click"/>
+
+
                 <Button x:Name="ReuseButton"
                     Content="Reutilizar acta"
                     FontSize="16"

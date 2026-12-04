@@ -54,19 +54,13 @@ public partial class HistoryWindow : Window
 
     private void ApplyFilter()
     {
-        string searchText =
-            SearchTextBox.Text.Trim();
+        string searchText = SearchTextBox.Text.Trim();
 
         IEnumerable<MeetingActSummary> filtered = _allMeetingActs;
 
         if (!string.IsNullOrWhiteSpace(searchText))
         {
-            filtered = _allMeetingActs.Where(
-                act =>
-                    act.Motives.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                    act.Id.ToString().Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                    act.DateTime.ToString("dd/MM/yyyy").Contains(searchText,StringComparison.OrdinalIgnoreCase)
-            );
+            filtered = _allMeetingActs.Where(act => MatchesSearch(act, searchText));
         }
 
         _meetingActs.Clear();
@@ -77,6 +71,23 @@ public partial class HistoryWindow : Window
         }
 
         UpdateRecordCount();
+    }
+
+    private static bool MatchesSearch(MeetingActSummary act, string searchText)
+    {
+        const StringComparison comparison =
+            StringComparison.OrdinalIgnoreCase;
+
+        return
+            act.Code.Contains(searchText, comparison) ||
+
+            act.Motives.Contains(searchText, comparison) ||
+
+            act.Date.ToString("dd/MM/yyyy").Contains(searchText, comparison) ||
+
+            act.StartTime.ToString("HH:mm").Contains(searchText, comparison) ||
+
+            act.EndTime.ToString("HH:mm").Contains(searchText, comparison);
     }
 
     private void UpdateRecordCount()
@@ -131,7 +142,7 @@ public partial class HistoryWindow : Window
         }
 
         MessageBoxResult result = MessageBox.Show(
-            $"¿Desea eliminar el acta #{selected.Id}?\n\n" +
+            $"¿Desea eliminar el acta #{selected.Code}?\n\n" +
             "Esta acción no se puede deshacer.",
             "Eliminar acta",
             MessageBoxButton.YesNo,

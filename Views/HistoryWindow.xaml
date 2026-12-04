@@ -90,24 +90,29 @@
                 <DataGrid.Columns>
 
                     <DataGridTextColumn
-                        Header="ID"
-                        Binding="{Binding Id}"
-                        Width="70"/>
+                        Header="Código"
+                        Binding="{Binding Code}"
+                        Width="130"/>
 
                     <DataGridTextColumn
                         Header="Fecha"
-                        Binding="{Binding DateTime, StringFormat={}{0:dd/MM/yyyy}}"
+                        Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}"
                         Width="120"/>
 
                     <DataGridTextColumn
-                        Header="Hora"
-                        Binding="{Binding DateTime, StringFormat={}{0:HH:mm}}"
-                        Width="90"/>
+                        Header="Inicio"
+                        Binding="{Binding StartTime, StringFormat={}{0:HH:mm}}"
+                        Width="80"/>
 
+                    <DataGridTextColumn
+                        Header="Término"
+                        Binding="{Binding EndTime, StringFormat={}{0:HH:mm}}"
+                        Width="90"/>
+                   
                     <DataGridTextColumn
                         Header="Participantes"
                         Binding="{Binding ParticipantCount}"
-                        Width="120"/>
+                        Width="300"/>
 
                     <DataGridTextColumn
                         Header="Motivo"

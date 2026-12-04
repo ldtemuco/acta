@@ -34,9 +34,7 @@ public partial class MainWindow : Window
         ActForm.NewAct();
     }
 
-    private async void HistoryButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private async void HistoryButton_Click(object sender, RoutedEventArgs e)
     {
         HistoryWindow historyWindow =
             new(_database)
@@ -53,7 +51,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        await ActForm.LoadForReuseAsync(id);
+        ShowForm();
+
+        await ActForm.LoadMeetingActAsync(id);
     }
 
     private void ExportButton_Click(object sender, RoutedEventArgs e)
@@ -130,27 +130,22 @@ public partial class MainWindow : Window
         }
     }
 
-    public void ShowPreview(string pdfPath, MeetingAct meetingAct)
-    {
+    public void ShowPreview(string pdfPath, MeetingAct meetingAct,bool canExport)
+    { 
         _previewPdfPath = pdfPath;
         _previewMeetingAct = meetingAct;
 
         DocumentPreview.LoadDocument(pdfPath);
 
-        ActForm.Visibility =
-            Visibility.Collapsed;
+        ActForm.Visibility = Visibility.Collapsed;
 
-        DocumentPreview.Visibility =
-            Visibility.Visible;
+        DocumentPreview.Visibility = Visibility.Visible;
 
-        NewActButton.Visibility =
-            Visibility.Collapsed;
+        NewActButton.Visibility = Visibility.Collapsed;
 
-        ExportButton.Visibility =
-            Visibility.Visible;
+        ExportButton.Visibility = canExport ? Visibility.Visible : Visibility.Collapsed;
 
-        BackToFormButton.Visibility =
-            Visibility.Visible;
+        BackToFormButton.Visibility = Visibility.Visible;
     }
 
     private void ShowForm()
