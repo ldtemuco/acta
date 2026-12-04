@@ -9,10 +9,19 @@ namespace ACTA.Document;
 
 public static class DocumentTableBuilder
 {
-    private const int ParticipantRows = 10;
+
 
     public static Table CreateParticipantsTable(IEnumerable<Participant> participants)
     {
+        ArgumentNullException.ThrowIfNull(participants);
+
+        List<Participant> participantList = participants.ToList();
+
+        if (participantList.Count > DocumentLayout.ParticipantsPerPage)
+        {
+            throw new ArgumentException("La cantidad de participantes supera la capacidad de una hoja.", nameof(participants));
+        }
+
         Table table = new();
 
         table.Append(
@@ -21,16 +30,16 @@ public static class DocumentTableBuilder
             CreateParticipantsHeaderRow()
         );
 
-        List<Participant> participantList = participants.Take(ParticipantRows).ToList();
-
         foreach (Participant participant in participantList)
         {
             table.Append(CreateParticipantRow(participant));
         }
 
-        int emptyRows = ParticipantRows - participantList.Count;
+        int emptyRows =
+            DocumentLayout.ParticipantsPerPage -
+            participantList.Count;
 
-        for (int i = 0; i < emptyRows; i++)
+        for (int index = 0; index < emptyRows; index++)
         {
             table.Append(CreateEmptyParticipantRow());
         }
@@ -125,14 +134,58 @@ public static class DocumentTableBuilder
         return margins;
     }
 
-    private static TableCell CreateHeaderInfoCell(Header header)
+    private static TableCell CreateHeaderInfoCell(MeetingAct meetingAct)
     {
-        string text = header.ToString();
+        string code = DocumentHelpers.FormatActCode(meetingAct.Code);
 
-        Paragraph paragraph = DocumentHelpers.CreateParagraph(text,DocumentStyles.LeftParagraph(), DocumentStyles.HeaderInfo());
+        Paragraph codeParagraph = DocumentHelpers.CreateParagraph(code, DocumentStyles.LeftParagraph(), DocumentStyles.HeaderTitle());
 
-        return DocumentHelpers.CreateCell(paragraph, DocumentLayout.HeaderLeftWidth, CellVerticalAlignment.Top);
+        Paragraph infoParagraph = DocumentHelpers.CreateParagraph(meetingAct.Header.ToString(), DocumentStyles.LeftParagraph(), DocumentStyles.HeaderInfo());
+
+        TableCell cell = DocumentHelpers.CreateCell(codeParagraph, DocumentLayout.HeaderLeftWidth, CellVerticalAlignment.Top);
+
+        cell.Append(DocumentHelpers.CreateParagraph());
+
+        cell.Append(DocumentHelpers.CreateParagraph());
+
+        cell.Append(infoParagraph);
+
+        return cell;
     }
+
+    private static TableCell CreateHeaderTitleCell(DocumentPageType pageType, int pageNumber, int pageCount)
+    {
+        string title = "ACTA DE REUNIÓN";
+
+        string subtitle = pageType switch
+        {
+            DocumentPageType.Record => "HOJA DE REGISTRO",
+            DocumentPageType.Participants => "HOJA DE PARTICIPANTES",
+
+            _ => throw new ArgumentOutOfRangeException(nameof(pageType))
+        };
+
+        Paragraph titleParagraph = DocumentHelpers.CreateParagraph(title, DocumentStyles.CenterParagraph(), DocumentStyles.HeaderTitle());
+
+        Paragraph subtitleParagraph = DocumentHelpers.CreateParagraph(subtitle, DocumentStyles.CenterParagraph(), DocumentStyles.TableHeader());
+
+        TableCell cell = DocumentHelpers.CreateCell(titleParagraph, DocumentLayout.HeaderCenterWidth, CellVerticalAlignment.Bottom);
+
+        cell.Append(subtitleParagraph);
+
+        if (pageType == DocumentPageType.Participants)
+        {
+            string pageText = DocumentHelpers.FormatParticipantPage(pageNumber, pageCount);
+
+            Paragraph pageParagraph = DocumentHelpers.CreateParagraph(pageText, DocumentStyles.CenterParagraph(), DocumentStyles.TableHeader());
+
+            cell.Append(pageParagraph);
+        }
+
+        return cell;
+    }
+
+
 
     private static TableCell CreateHeaderTitleCell()
     {
@@ -197,21 +250,22 @@ public static class DocumentTableBuilder
         return properties;
     }
 
-    public static Table CreateHeaderTable(MainDocumentPart mainDocumentPart, Header header, Stream logoStream)
+    public static Table CreateHeaderTable(MainDocumentPart mainDocumentPart, MeetingAct meetingAct, Stream logoStream, DocumentPageType pageType, int pageNumber = 1, int pageCount = 1)
     {
+        if (pageNumber < 1 || pageNumber > pageCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pageNumber));
+        }
+
         Table table = new();
 
         TableProperties properties = CreateHeaderTableProperties();
 
         TableGrid grid = CreateHeaderGrid();
 
-        TableRow row = new();
+        TableRow row = DocumentHelpers.CreateRow();
 
-        row.Append(
-            CreateHeaderInfoCell(header),
-            CreateHeaderTitleCell(),
-            CreateHeaderLogoCell(mainDocumentPart, logoStream)
-        );
+        row.Append(CreateHeaderInfoCell(meetingAct),CreateHeaderTitleCell(pageType, pageNumber, pageCount), CreateHeaderLogoCell(mainDocumentPart, logoStream));
 
         table.Append(properties);
         table.Append(grid);
@@ -219,6 +273,69 @@ public static class DocumentTableBuilder
 
         return table;
     }
+
+    public static Table CreateMeetingTimesTable(Header header)
+    {
+        Table table = new();
+
+        TableProperties properties = new(
+            new TableWidth
+            {
+                Width = DocumentLayout.TimeTableWidth.ToString(),
+                Type = TableWidthUnitValues.Dxa
+            },
+
+            new TableJustification
+            {
+                Val = TableRowAlignmentValues.Left
+            },
+
+            DocumentStyles.TableBorders(),
+
+            new TableLayout
+            {
+                Type = TableLayoutValues.Fixed
+            },
+
+            CreateCellMargins()
+        );
+
+        TableGrid grid = new();
+
+        grid.Append(
+            CreateGridColumn(DocumentLayout.TimeLabelWidth),
+            CreateGridColumn(DocumentLayout.TimeValueWidth)
+        );
+
+        table.Append(properties);
+        table.Append(grid);
+
+        table.Append(CreateMeetingTimeRow("HORA DE INICIO:", header.StartTime), CreateMeetingTimeRow("HORA DE TÉRMINO:", header.EndTime));
+
+        return table;
+    }
+
+    private static TableRow CreateMeetingTimeRow(string label, TimeOnly time)
+    {
+        TableRow row = DocumentHelpers.CreateRow(DocumentLayout.TimeRowHeight, exactHeight: false);
+
+        TableCell labelCell = CreateHeaderCell(
+            label,
+            DocumentLayout.TimeLabelWidth
+        );
+
+        string formattedTime = DocumentHelpers.FormatTime(time);
+
+        Paragraph paragraph = DocumentHelpers.CreateParagraph(formattedTime, DocumentStyles.CenterParagraph(), DocumentStyles.BodyText());
+
+        TableCell valueCell = DocumentHelpers.CreateCell(paragraph, DocumentLayout.TimeValueWidth);
+
+        row.Append(labelCell);
+        row.Append(valueCell);
+
+        return row;
+    }
+
 
     public static Table CreateSectionTable(string title, string content)
     {

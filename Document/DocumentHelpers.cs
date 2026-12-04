@@ -6,6 +6,7 @@ using System.IO;
 using A = DocumentFormat.OpenXml.Drawing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
+using WordDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
 
 namespace ACTA.Document;
 
@@ -23,6 +24,11 @@ public static class DocumentHelpers
     {
         ImagePart imagePart = mainDocumentPart.AddImagePart(imageType);
 
+        if (imageStream.CanSeek)
+        {
+            imageStream.Position = 0;
+        }
+
         imagePart.FeedData(imageStream);
 
         string relationshipId = mainDocumentPart.GetIdOfPart(imagePart);
@@ -35,7 +41,7 @@ public static class DocumentHelpers
 
         DW.DocProperties documentProperties = new()
         {
-            Id = 1U,
+            Id = GetNextDrawingId(mainDocumentPart),
             Name = imageName
         };
 
@@ -260,14 +266,24 @@ public static class DocumentHelpers
         return $"+56 9 {phone}";
     }
 
-    public static string FormatDate(DateTime dateTime)
+    public static string FormatDate(DateOnly date)
     {
-        return dateTime.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     }
 
-    public static string FormatTime(DateTime dateTime)
+    public static string FormatTime(TimeOnly time)
     {
-        return dateTime.ToString("HH:mm'hrs.'", CultureInfo.InvariantCulture);
+        return time.ToString("HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    public static string FormatActCode(string? code)
+    {
+        return string.IsNullOrWhiteSpace(code) ? "BORRADOR" : code;
+    }
+
+    public static string FormatParticipantPage(int pageNumber, int pageCount)
+    {
+        return $"{pageNumber} de {pageCount}";
     }
 
     private static void AppendText(Run run, string text)
@@ -283,5 +299,24 @@ public static class DocumentHelpers
 
             run.Append(CreateText(lines[i]));
         }
+    }
+
+    private static uint GetNextDrawingId(MainDocumentPart mainDocumentPart)
+    {
+        WordDocument document = mainDocumentPart.Document ?? throw new InvalidOperationException("El documento principal no está inicializado.");
+
+        uint maxId = 0;
+
+        foreach (DW.DocProperties properties in document.Descendants<DW.DocProperties>())
+        {
+            uint id = properties.Id?.Value ?? 0U;
+
+            if (id > maxId)
+            {
+                maxId = id;
+            }
+        }
+
+        return checked(maxId + 1U);
     }
 }
