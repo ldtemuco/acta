@@ -1,6 +1,5 @@
 ﻿using ACTA.Models;
 using ACTA.Services;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,6 +10,9 @@ namespace ACTA.Views;
 
 public partial class ParticipantFormWindow : Window
 {
+
+
+
     // Indica si se está ejecutando la lógica de formateo del RUN para evitar bucles infinitos.
     private bool _isFormattingRun;
 
@@ -20,29 +22,46 @@ public partial class ParticipantFormWindow : Window
     // Color del borde de los TextBox cuando el valor es inválido.
     private static readonly Brush InvalidBrush = new SolidColorBrush(Color.FromRgb(198, 40, 40));
 
+    private readonly IEnumerable<Participant> _participants;
+
+    private readonly Participant? _excludedParticipant;
+
+    private bool _isInitialized;
+
     public Participant? Participant
     {
         get;
         private set;
     }
-    public ParticipantFormWindow()
+    public ParticipantFormWindow(IEnumerable<Participant> participants, Participant? participant = null)
     {
+        _participants = participants;
+        _excludedParticipant = participant;
+
         InitializeComponent();
+
         DataObject.AddPastingHandler(RunTextBox, RunTextBox_Pasting);
         DataObject.AddPastingHandler(PhoneTextBox, PhoneTextBox_Pasting);
         DataObject.AddPastingHandler(NameTextBox, TextField_Pasting);
         DataObject.AddPastingHandler(RoleTextBox, TextField_Pasting);
-        Loaded += (_, _) => NameTextBox.Focus();
-    }
 
-    public ParticipantFormWindow(Participant participant) : this()
-    {
-        Title = "Editar participante";
-        AddButton.Content = "Guardar";
-        NameTextBox.Text = participant.Name;
-        RoleTextBox.Text = participant.Role;
-        RunTextBox.Text = participant.Run;
-        PhoneTextBox.Text = participant.Phone;
+        if (participant is not null)
+        {
+            Title = "Editar participante";
+
+            AddButton.Content = "Guardar";
+
+            NameTextBox.Text = participant.Name;
+            RoleTextBox.Text = participant.Role;
+            RunTextBox.Text = participant.Run;
+            PhoneTextBox.Text = participant.Phone;
+        }
+
+        _isInitialized = true;
+
+        ValidateFields();
+
+        Loaded += (_, _) => NameTextBox.Focus();
     }
 
     //=================================================================================================================
@@ -53,7 +72,7 @@ public partial class ParticipantFormWindow : Window
     private static bool IsValidTextCharacter(char character)
     {
         const string specialCharacters =
-            "áéíóúÁÉÍÓÚäëïöüÄËÏÖÜñÑ";
+            "áéíóúÁÉÍÓÚäëïöüÄËÏÖÜñÑ-:;,.()";
 
         return
             (character >= 'A' && character <= 'Z') ||
@@ -158,17 +177,10 @@ public partial class ParticipantFormWindow : Window
 
     private void RunTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_isFormattingRun)
+        if (!_isInitialized || _isFormattingRun)
+        {
             return;
-
-        _isFormattingRun = true;
-
-        string formattedRun = FormatRun(RunTextBox.Text);
-
-        RunTextBox.Text = formattedRun;
-        RunTextBox.CaretIndex = formattedRun.Length;
-
-        _isFormattingRun = false;
+        }
 
         ValidateFields();
     }
@@ -193,76 +205,27 @@ public partial class ParticipantFormWindow : Window
 
     private void RunTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        if (ValidationService.IsValidRun(RunTextBox.Text))
+        {
+            _isFormattingRun = true;
+
+            try
+            {
+                RunTextBox.Text =
+                    ValidationService.FormatRun(RunTextBox.Text);
+            }
+            finally
+            {
+                _isFormattingRun = false;
+            }
+        }
+
         ValidateFields();
-    }
-
-    private static string FormatRun(string value)
-    {
-        string upperRun = value.ToUpperInvariant();
-
-        char[] validCharacters = upperRun.Where(character => char.IsDigit(character) || character == 'K').ToArray();
-
-        string cleanRun = new(validCharacters);
-
-        if (cleanRun.Length == 0)
-        {
-            return string.Empty;
-        }
-        // K solo puede ser dígito verificador.
-        int kIndex = cleanRun.IndexOf('K');
-
-        if (kIndex >= 0 && kIndex != cleanRun.Length - 1)
-        {
-            cleanRun = cleanRun.Replace("K", "");
-        }
-        // Máximo:
-        // 9 dígitos de cuerpo + 1 DV.
-        if (cleanRun.Length > 10)
-        {
-            cleanRun = cleanRun[..10];
-        }
-        string number;
-        string? verifier = null;
-
-        if (cleanRun.EndsWith('K'))
-        {
-            number = cleanRun[..^1];
-            verifier = "K";
-        }
-        else if (cleanRun.Length >= 9)
-        {
-            number = cleanRun[..^1];
-            verifier = cleanRun[^1].ToString();
-        }
-        else
-        {
-            number = cleanRun;
-        }
-
-        string formattedNumber = FormatRunNumber(number);
-
-        return verifier is null
-            ? formattedNumber
-            : $"{formattedNumber}-{verifier}";
-    }
-
-    private static string FormatRunNumber(string number)
-    {
-        StringBuilder result = new();
-
-        int count = 0;
-
-        for (int i = number.Length - 1; i >= 0; i--)
-        {
-            if (count > 0 && count % 3 == 0)
-                result.Insert(0, '.');
-
-            result.Insert(0, number[i]);
-
-            count++;
-        }
-
-        return result.ToString();
     }
 
     private void Field_TextChanged(object sender, TextChangedEventArgs e)
@@ -272,23 +235,73 @@ public partial class ParticipantFormWindow : Window
 
     private void ValidateFields()
     {
-        bool nameValid = !string.IsNullOrWhiteSpace(NameTextBox.Text);
+        if (!_isInitialized)
+        {
+            return;
+        }
 
-        bool roleValid = !string.IsNullOrWhiteSpace(RoleTextBox.Text);
+        bool nameValid =
+            !string.IsNullOrWhiteSpace(NameTextBox.Text);
 
-        bool runValid = ValidationService.IsValidRun(RunTextBox.Text);
+        bool roleValid =
+            !string.IsNullOrWhiteSpace(RoleTextBox.Text);
 
-        bool phoneValid = ValidationService.IsValidPhone(PhoneTextBox.Text);
+        bool runValid =
+            ValidationService.IsValidRun(RunTextBox.Text);
+
+        bool phoneValid =
+            ValidationService.IsValidPhone(PhoneTextBox.Text);
+
+        bool runDuplicate = runValid &&
+            ValidationService.IsDuplicateRun(
+                RunTextBox.Text,
+                _participants,
+                _excludedParticipant
+            );
 
         SetValidationState(NameTextBox, nameValid, NameTextBox.Text);
 
         SetValidationState(RoleTextBox, roleValid, RoleTextBox.Text);
 
-        SetValidationState(RunTextBox, runValid, RunTextBox.Text);
+        SetValidationState(RunTextBox, runValid && !runDuplicate, RunTextBox.Text);
 
         SetValidationState(PhoneTextBox, phoneValid, PhoneTextBox.Text);
 
-        AddButton.IsEnabled = nameValid && roleValid && runValid && phoneValid;
+        UpdateRunValidationMessage(runValid, runDuplicate);
+
+        AddButton.IsEnabled =
+            nameValid &&
+            roleValid &&
+            runValid &&
+            !runDuplicate &&
+            phoneValid;
+    }
+
+    private void UpdateRunValidationMessage(bool runValid, bool runDuplicate)
+    {
+        RunValidationTextBlock.Text = string.Empty;
+
+        RunValidationTextBlock.Visibility = Visibility.Collapsed;
+
+        if (string.IsNullOrWhiteSpace(RunTextBox.Text))
+        {
+            return;
+        }
+
+        if (!runValid)
+        {
+            RunValidationTextBlock.Text = "El RUN ingresado no es válido.";
+        }
+        else if (runDuplicate)
+        {
+            RunValidationTextBlock.Text = "Este RUN ya se encuentra registrado en el acta.";
+        }
+        else
+        {
+            return;
+        }
+
+        RunValidationTextBlock.Visibility = Visibility.Visible;
     }
 
     private static void SetValidationState(TextBox textBox, bool isValid, string value)
@@ -328,8 +341,13 @@ public partial class ParticipantFormWindow : Window
     {
         return
             !string.IsNullOrWhiteSpace(NameTextBox.Text) &&
+
             !string.IsNullOrWhiteSpace(RoleTextBox.Text) &&
+
             ValidationService.IsValidRun(RunTextBox.Text) &&
+
+            !ValidationService.IsDuplicateRun(RunTextBox.Text, _participants, _excludedParticipant) &&
+
             ValidationService.IsValidPhone(PhoneTextBox.Text);
     }
 }
